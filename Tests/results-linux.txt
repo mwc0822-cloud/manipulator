@@ -1,52 +1,68 @@
-Latency: 512 samples (10.6667 ms at 48 kHz)
-PASS 48 kHz latency is 512 samples
+Latency: 256 samples (5.33333 ms at 48 kHz)
+PASS 48 kHz latency is 256 samples
 PASS transpose target is a whole semitone with safe bounds
-Neutral max error: 1.49012e-07
+Neutral max error: 2.38419e-07
 PASS neutral reconstructs delayed input
-Pitch -24: peak 55.2 Hz (target 55), amplitude 0.183331
+Pitch -24: peak 55.2 Hz (target 55), amplitude 0.217455
 PASS pitch expected frequency
-Pitch -12: peak 109.9 Hz (target 110), amplitude 0.185306
+Pitch -12: peak 109.9 Hz (target 110), amplitude 0.209546
 PASS pitch expected frequency
-Pitch 7: peak 329.85 Hz (target 329.628), amplitude 0.197895
+Pitch 7: peak 329.85 Hz (target 329.628), amplitude 0.170661
 PASS pitch expected frequency
-Pitch 12: peak 440.1 Hz (target 440), amplitude 0.0686003
+Pitch 12: peak 440.1 Hz (target 440), amplitude 0.0901725
 PASS pitch expected frequency
-Pitch 24: peak 880.2 Hz (target 880), amplitude 0.0627904
+Pitch 24: peak 880.2 Hz (target 880), amplitude 0.0739814
 PASS pitch expected frequency
-Low note 82 Hz, -7 st: 54.6947 Hz (target 54.7284) amplitude 0.236559
+Low note 82 Hz, -7 st: 54.6947 Hz (target 54.7284) amplitude 0.237435
 PASS low-frequency downward tracking
-Low note 110 Hz, -7 st: 73.5112 Hz (target 73.4162) amplitude 0.305941
+Low note 110 Hz, -7 st: 73.5112 Hz (target 73.4162) amplitude 0.338412
 PASS low-frequency downward tracking
-Low note 165 Hz, -7 st: 110.017 Hz (target 110.124) amplitude 0.377906
+Low note 165 Hz, -7 st: 110.017 Hz (target 110.124) amplitude 0.442187
 PASS low-frequency downward tracking
-Formant -7: 550/1320 ratio 11.1068 fundamental 0.00335535
+Formant -7: 550/1320 ratio 11.4487 fundamental 0.00335071
 PASS formant retains fundamental
 PASS downward envelope emphasis
-Formant 0: 550/1320 ratio 3.87259 fundamental 0.00268278
+Formant 0: 550/1320 ratio 3.87259 fundamental 0.00268277
 PASS formant retains fundamental
-Formant 7: 550/1320 ratio 0.273077 fundamental 0.00244221
+Formant 7: 550/1320 ratio 0.54152 fundamental 0.00245892
 PASS formant retains fundamental
 PASS upward envelope emphasis
-Combined pitch +7/formant -7: fundamental 0.00324412, low/high 1.70835
+Combined pitch +7/formant -7: fundamental 0.0039037, low/high 1.52966
 PASS combined pitch/formant retains shifted fundamental
-Combined pitch +7/formant 7: fundamental 0.00160527, low/high 0.0454129
+Combined pitch +7/formant 7: fundamental 0.00241267, low/high 0.128637
 PASS combined pitch/formant retains shifted fundamental
 PASS formant remains independent during pitch shift
+Voiced proxy 110 + 7 st: non-harmonic fraction 0.227418
+PASS upward transpose harmonic concentration
+Voiced proxy 110 + 12 st: non-harmonic fraction 0.146778
+PASS upward transpose harmonic concentration
+PASS upward formant preserves harmonic frequencies
+Voiced proxy 165 + 7 st: non-harmonic fraction 0.0568431
+PASS upward transpose harmonic concentration
+Voiced proxy 165 + 12 st: non-harmonic fraction 0.0716392
+PASS upward transpose harmonic concentration
+PASS upward formant preserves harmonic frequencies
+Voiced proxy 220 + 7 st: non-harmonic fraction 0.0124842
+PASS upward transpose harmonic concentration
+Voiced proxy 220 + 12 st: non-harmonic fraction 0.00662798
+PASS upward transpose harmonic concentration
+PASS upward formant preserves harmonic frequencies
+PASS voiced/unvoiced transitions and automation bounded
 PASS automation and nonfinite input remain bounded
 PASS silence
 PASS sample rate neutral reconstruction
-PASS sample rate latency below 13 ms
+PASS sample rate latency below 6.5 ms
 PASS neutral impulse confirms exact reported latency
 PASS sample rate neutral reconstruction
-PASS sample rate latency below 13 ms
+PASS sample rate latency below 6.5 ms
 PASS neutral impulse confirms exact reported latency
 PASS sample rate neutral reconstruction
-PASS sample rate latency below 13 ms
+PASS sample rate latency below 6.5 ms
 PASS neutral impulse confirms exact reported latency
 PASS sample rate neutral reconstruction
-PASS sample rate latency below 13 ms
+PASS sample rate latency below 6.5 ms
 PASS neutral impulse confirms exact reported latency
 PASS sample rate neutral reconstruction
-PASS sample rate latency below 13 ms
+PASS sample rate latency below 6.5 ms
 PASS neutral impulse confirms exact reported latency
 0 failures

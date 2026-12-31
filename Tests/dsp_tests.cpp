@@ -13,10 +13,27 @@ float amplitude(const std::vector<float>& x,float hz,double sr) {
     for(int i=start;i<int(x.size());++i){ double p=2*double(pi)*hz*i/sr; a+=x[i]*std::cos(p); b+=x[i]*std::sin(p); }
     return float(2*std::hypot(a,b)/(x.size()-start));
 }
+// Fraction of steady-state power outside the expected harmonics: a regression
+// proxy for synthetic voiced pitch artifacts, not a subjective listening score.
+double nonHarmonicPower(const std::vector<float>& signal,double fundamental,double sr) {
+    const int start=24000, count=int(signal.size())-start;
+    double power=0.0, harmonic=0.0;
+    for(int i=start;i<int(signal.size());++i) power+=double(signal[i])*signal[i];
+    power/=count;
+    for(int h=1;h<=50 && fundamental*h<sr*0.48;++h) {
+        double a=0.0,b=0.0;
+        for(int i=start;i<int(signal.size());++i) {
+            const double phase=2.*double(pi)*fundamental*h*i/sr;
+            a+=signal[i]*std::cos(phase); b+=signal[i]*std::sin(phase);
+        }
+        harmonic+=2.*(a*a+b*b)/(double(count)*count);
+    }
+    return std::max(0.,1.-harmonic/std::max(power,1.e-18));
+}
 int main() {
     constexpr double sr=48000; PitchFormant d; d.prepare(sr);
     int n=d.latency(); std::cout<<"Latency: "<<n<<" samples ("<<1000*n/sr<<" ms at 48 kHz)\n";
-    check(n==512,"48 kHz latency is 512 samples");
+    check(n==256,"48 kHz latency is 256 samples");
     check(transposeTarget(7.49f)==7 && transposeTarget(7.5f)==8 &&
           transposeTarget(-7.5f)==-8 && transposeTarget(100)==24 &&
           transposeTarget(-100)==-24 &&
@@ -75,6 +92,44 @@ int main() {
         check(fundamental>0.0001f,"combined pitch/formant retains shifted fundamental");
     }
     check(ratios[0]>ratios[1],"formant remains independent during pitch shift");
+    // Stationary vowel proxies at three fundamentals. Preserve harmonic energy
+    // under upward pitch changes instead of generating strong frame-rate sidebands.
+    std::vector<float> vowel(96000), shifted(vowel.size());
+    for(float f0:{110.f,165.f,220.f}) {
+        for(int i=0;i<int(vowel.size());++i) {
+            float v=0.f;
+            for(int h=1;h<=40;++h) {
+                const double hz=double(f0)*h;
+                const double env=.08+std::exp(-.5*std::pow((hz-700.)/170.,2))+.65*std::exp(-.5*std::pow((hz-1500.)/280.,2));
+                v+=float(.035*env*std::sin(2.*double(pi)*hz*i/sr+.6*h));
+            }
+            vowel[i]=v;
+        }
+        for(float pitch:{7.f,12.f}) {
+            d.reset();
+            for(int i=0;i<int(vowel.size());++i) shifted[i]=d.tick(vowel[i],pitch,0);
+            const double nonharm=nonHarmonicPower(shifted,f0*semitoneRatio(pitch),sr);
+            std::cout<<"Voiced proxy "<<f0<<" + "<<pitch<<" st: non-harmonic fraction "<<nonharm<<"\n";
+            const double threshold=f0==110.f?0.40:f0==165.f?0.20:0.12;
+            check(nonharm<threshold,"upward transpose harmonic concentration");
+        }
+        d.reset();
+        for(int i=0;i<int(vowel.size());++i) shifted[i]=d.tick(vowel[i],0,7);
+        check(nonHarmonicPower(shifted,f0,sr)<0.03,"upward formant preserves harmonic frequencies");
+    }
+    // Alternate pitched vowels and unvoiced noise while moving both parameters.
+    d.reset();
+    unsigned rng=1234567; float peakDynamic=0.f, phase=0.f; bool dynamicFinite=true;
+    for(int i=0;i<96000;++i) {
+        rng=1664525u*rng+1013904223u;
+        const float noise=2.f*float(rng>>8)/16777215.f-1.f;
+        const float freq=90.f+260.f*float(i%24000)/24000.f;
+        phase=wrap(phase+2*pi*freq/float(sr));
+        const float input=(i/4800)%2?0.1f*noise:0.15f*std::sin(phase)+0.1f*std::sin(3*phase)+0.05f*std::sin(5*phase);
+        const float out=d.tick(input,12.f*std::sin(float(i)*0.00025f),8.f*std::cos(float(i)*0.00019f));
+        dynamicFinite&=std::isfinite(out); peakDynamic=std::max(peakDynamic,std::abs(out));
+    }
+    check(dynamicFinite&&peakDynamic<3.f,"voiced/unvoiced transitions and automation bounded");
     bool finite=true; float maxOutput=0;
     d.reset();
     for(int i=0;i<96000;++i) { float v=d.tick(i==100?std::numeric_limits<float>::quiet_NaN():0.2f*tone(180,i,sr),24*std::sin(i*0.0001f),12*std::cos(i*0.0002f)); finite&=std::isfinite(v); maxOutput=std::max(maxOutput,std::abs(v)); }
@@ -84,7 +139,7 @@ int main() {
         d.prepare(rate); float e=0; int delay=d.latency();
         for(int i=0;i<delay*5;++i){float v=d.tick(tone(440,i,rate),0,0); if(i>=delay) e=std::max(e,std::abs(v-tone(440,i-delay,rate)));}
         check(e<1e-5f,"sample rate neutral reconstruction");
-        check(double(delay)/rate<0.013 && double(delay)/rate>=0.009,"sample rate latency below 13 ms");
+        check(double(delay)/rate<0.0065 && double(delay)/rate>=0.0045,"sample rate latency below 6.5 ms");
         d.reset(); float impulseError=0;
         for(int i=0;i<delay*4;++i) {
             const float v=d.tick(i==0?1.f:0.f,0,0);
