@@ -11,6 +11,10 @@ constexpr float pi = 3.14159265358979323846f;
 inline float wrap(float p) noexcept { return std::remainder(p, 2.f*pi); }
 inline float semitoneRatio(float s) noexcept { return std::exp2(s/12.f); }
 inline float lerp(float a, float b, float t) noexcept { return a + (b-a)*t; }
+// The exposed transpose target is discrete; the audio-rate smoother can use fractional values.
+inline float transposeTarget(float semitones) noexcept {
+    return std::isfinite(semitones) ? std::round(std::clamp(semitones,-24.f,24.f)) : 0.f;
+}
 
 // In-place radix-2 FFT; all tables and buffers are created during prepare().
 class FFT {
@@ -44,7 +48,7 @@ public:
     }
 };
 
-// One streaming channel. Fixed latency N samples, arbitrary host block lengths.
+// One streaming channel. Fixed latency N/2 samples with asymmetric STFT synthesis.
 // Phase-vocoder spectral remapping, with a liftered log-magnitude envelope.
 class PitchFormant {
     using C = std::complex<float>;
@@ -52,7 +56,7 @@ class PitchFormant {
     int n=0, hop=0, bins=0, pos=0, since=0;
     double rate=48000;
     bool first=true;
-    std::vector<float> input, output, window, magnitude, angle, lastAngle, omega, envelope, synth;
+    std::vector<float> input, output, window, synthesis, magnitude, angle, lastAngle, omega, envelope, synth;
     std::vector<C> spectrum, cepstrum, result;
     std::vector<int> nearestPeak;
     float sample(const std::vector<float>& a,float x) const noexcept {
@@ -95,14 +99,21 @@ class PitchFormant {
             }
             fft.run(cepstrum);
             for(int k=0;k<bins;++k) envelope[k]=cepstrum[k].real();
-            // Assign every source bin to its closest magnitude peak (identity phase locking).
-            int previous=0;
-            for(int k=1;k<bins-1;++k) {
-                if(magnitude[k]>=magnitude[k-1] && magnitude[k]>magnitude[k+1]) {
-                    for(int j=previous;j<=k;++j) nearestPeak[j]=(j-previous<=k-j)?previous:k;
+            // Assign each bin to its nearest actual spectral peak; DC is not a fictitious peak.
+            int previous=-1;
+            for(int k=0;k<bins;++k) {
+                const bool left=(k==0 || magnitude[k]>=magnitude[k-1]);
+                const bool right=(k==bins-1 || magnitude[k]>magnitude[k+1]);
+                if(left && right) {
+                    if(previous<0) std::fill(nearestPeak.begin(),nearestPeak.begin()+k+1,k);
+                    else for(int j=previous;j<=k;++j) {
+                        const int dl=j-previous, dr=k-j;
+                        nearestPeak[j]=(dl<dr || (dl==dr && magnitude[previous]>=magnitude[k]))?previous:k;
+                    }
                     previous=k;
                 }
             }
+            if(previous<0) previous=0;
             for(int j=previous;j<bins;++j) nearestPeak[j]=previous;
             // Update phase of each output bin; mapped peak phases anchor neighboring bins.
             if(!unityPitch) for(int k=0;k<bins;++k) {
@@ -128,9 +139,10 @@ class PitchFormant {
                     const int j=std::min(int(src+0.5f),bins-1);
                     const int p=nearestPeak[j];
                     const int kp=std::clamp(int(float(p)*r+0.5f),0,bins-1);
-                    // Correct phase origin for the centered Hann window.
-                    const float residual=wrap(angle[j]-angle[p]-pi*float(j-p));
-                    phase=wrap(synth[kp]+pi*float(k-kp)+residual);
+                    // Place locked phase relationships at the asymmetric window peak (3N/4).
+                    const float phaseSlope=-1.5f*pi;
+                    const float residual=wrap(angle[j]-angle[p]-phaseSlope*float(j-p));
+                    phase=wrap(synth[kp]+phaseSlope*float(k-kp)+residual);
                 }
                 result[k]=std::polar(mag*gain,phase);
             }
@@ -142,16 +154,19 @@ class PitchFormant {
         }
         first=false;
         fft.run(result,true);
-        // Periodic Hann, squared overlap sums to 1.5 at 75% overlap.
-        for(int i=0;i<n;++i) {
-            const float v=result[i].real()*window[i]*(2.f/3.f);
-            if(std::isfinite(v)) output[(pos+i)%n]+=v;
+        // Only synthesize the trailing half of each N-sample frame.
+        // The analysis*synthesis window product is a periodic Hann of length N/2,
+        // so two overlapping products sum to unity (hop=N/4).
+        // Mapping i=N/2 to the next output sample gives exactly N/2 samples of delay.
+        for(int i=n/2;i<n;++i) {
+            const float v=result[i].real()*synthesis[i];
+            if(std::isfinite(v)) output[(pos+i-n/2)%n]+=v;
         }
     }
 public:
     void prepare(double sampleRate) {
         rate=sampleRate;
-        // 1024 at 44.1/48 kHz, 2048 at 88.2/96 kHz, etc.
+        // Analysis uses 1024 samples at 44.1/48 kHz; reported latency is only 512.
         n=1024;
         while(double(n)/rate<0.018 && n<8192) n*=2;
         hop=n/4; bins=n/2+1;
@@ -161,7 +176,19 @@ public:
         omega.assign(bins,0); envelope.assign(bins,0); synth.assign(bins,0);
         nearestPeak.assign(bins,0);
         spectrum.assign(n,{}); cepstrum.assign(n,{}); result.assign(n,{});
-        for(int i=0;i<n;++i) window[i]=0.5f-0.5f*std::cos(2*pi*float(i)/float(n));
+        // Raised-cosine attack over 3/4 frame and decay over 1/4 frame.
+        for(int i=0;i<n;++i) {
+            const double x=i<3*n/4?double(i)/double(3*n/4):double(n-i)/double(n/4);
+            const double a=std::sin(0.5*3.14159265358979323846*x);
+            window[i]=float(a*a);
+        }
+        // Trailing-half Hann divided by analysis window gives exact COLA normalization.
+        synthesis.assign(n,0.f);
+        for(int i=n/2;i<n;++i) {
+            constexpr double piD=3.14159265358979323846;
+            const double b=std::sin(2*piD*double(i-n/2)/n);
+            synthesis[i]=float(b*b/window[i]);
+        }
         reset();
     }
     void reset() noexcept {
@@ -169,7 +196,7 @@ public:
         std::fill(lastAngle.begin(),lastAngle.end(),0); std::fill(synth.begin(),synth.end(),0);
         pos=since=0; first=true;
     }
-    int latency() const noexcept { return n; }
+    int latency() const noexcept { return n/2; }
     float tick(float x,float pitch,float formant) noexcept {
         if(n==0) return 0;
         x=std::isfinite(x)?std::clamp(x,-32.f,32.f):0.f;

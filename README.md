@@ -1,8 +1,15 @@
-# FormShift · v0.1.0
+# FormShift · v0.2.0
 
 An original experimental pitch and formant audio effect for Windows x64 / Ableton Live (VST3). Built with JUCE and C++17. No original third-party plugin assets, source or proprietary DSP are included.
 
-**Status:** source release, not an installer or a compiled Windows binary. The portable DSP passed the included Linux/GCC tests; the JUCE wrapper, Windows build, plugin scanning, automation, project recall and GUI have not been run in Ableton. Treat v0.1 as a prototype, not a production-ready replacement for a commercial vocal processor.
+**Status:** experimental prototype. The portable DSP passes the included Linux/GCC tests. GitHub Actions builds and tests the x64 Windows Release plugin; see the current run for its result and artifact. Ableton host validation and listening tests are still pending.
+
+## What's new in v0.2
+
+- 50% lower reported DSP latency: 512 samples at 48 kHz (10.67 ms).
+- Transpose uses whole semitone steps (49 positions from -24 to +24), while the DSP smooths transitions internally. Formant remains continuous.
+- Improved phase-peak assignment for low notes when transposing down.
+- Same VST3 identity, parameter IDs and bounds; existing fractional transpose values may round to the closest whole semitone. Back up projects and the old bundle before replacing.
 
 ## Quick start (Windows)
 
@@ -49,7 +56,7 @@ The installer script refuses to overwrite an existing bundle. Close the DAW and 
 
 | Control | Range | Default |
 |---|---|---|
-| Pitch | -24 to +24 st, 0.01 st steps | 0 |
+| Transpose | -24 to +24 st, 1 st steps | 0 |
 | Formant | -12 to +12 st, 0.01 st steps | 0 |
 | Mix | 0 to 100%, latency-aligned linear blend | 100% |
 | Output | -24 to +12 dB | 0 |
@@ -58,19 +65,19 @@ Drag the knobs, double-click to reset, or type values in the numeric boxes. Para
 
 ## DSP architecture
 
-The portable engine is dependency-free C++ in Source/DSP/PitchFormant.h. It runs a real STFT with a periodic Hann analysis and synthesis window, 75% overlap, and normalized overlap-add. Phase differences estimate instantaneous frequency. A phase-vocoder bin mapping transposes the fine structure; local spectral peak phase anchoring reduces some phase cancellation. A tapered real-cepstral lifter estimates the spectral envelope in log magnitude. The target envelope is sampled independently of musical pitch, and its correction is limited to +/-18 dB to avoid unstable null amplification. Nyquist-edge mapping is tapered. Zero-shift uses the original complex FFT bins for neutral reconstruction.
+The portable engine is dependency-free C++ in Source/DSP/PitchFormant.h. It runs a real STFT with an asymmetric raised-cosine analysis window (peak at 3N/4), a trailing-half synthesis window, 75% analysis overlap and exact normalized overlap-add. Synthesizing only the newest N/2 samples halves latency without shortening the FFT; the altered window changes the spectral/transient response, so listening evaluation is essential. Phase differences estimate instantaneous frequency. A phase-vocoder bin mapping transposes the fine structure; local spectral peak phase anchoring reduces some phase cancellation. A tapered real-cepstral lifter estimates the spectral envelope in log magnitude. The target envelope is sampled independently of musical pitch, and its correction is limited to +/-18 dB to avoid unstable null amplification. Nyquist-edge mapping is tapered. Zero-shift uses the original complex FFT bins for neutral reconstruction.
 
-The audio wrapper processes mono or stereo audio, with a separate DSP engine per channel. It preallocates buffers in prepareToPlay, sanitizes nonfinite input, and uses parameter smoothing (35 ms pitch/formant, 15 ms mix/output). Frame updates are hop-rate, not per-sample pitch/formant interpolation inside the FFT. Dry signal is delayed by the same N samples; bypass blends to aligned dry and audio continues to process. Linear mix avoids a neutral gain bump.
+The audio wrapper processes mono or stereo audio, with a separate DSP engine per channel. It preallocates buffers in prepareToPlay, sanitizes nonfinite input, and uses parameter smoothing (35 ms pitch/formant, 15 ms mix/output). Frame updates are hop-rate, not per-sample pitch/formant interpolation inside the FFT. Dry signal is delayed by the same N/2 samples; bypass blends to aligned dry and audio continues to process. Linear mix avoids a neutral gain bump.
 
 | Sample rate | FFT / latency samples | Nominal algorithmic latency |
 |---|---:|---:|
-| 44.1 kHz | 1024 | 23.22 ms |
-| 48 kHz | 1024 | 21.33 ms |
-| 88.2 kHz | 2048 | 23.22 ms |
-| 96 kHz | 2048 | 21.33 ms |
-| 192 kHz | 4096 | 21.33 ms |
+| 44.1 kHz | 1024 / 512 | 11.61 ms |
+| 48 kHz | 1024 / 512 | 10.67 ms |
+| 88.2 kHz | 2048 / 1024 | 11.61 ms |
+| 96 kHz | 2048 / 1024 | 10.67 ms |
+| 192 kHz | 4096 / 2048 | 10.67 ms |
 
-The plugin reports N samples of latency to the host. Actual monitoring latency adds audio interface buffers, host scheduling and any other effects. For dry-run practice, use a small buffer if stable; for live recording, delay compensation cannot eliminate physical monitoring latency.
+The plugin reports N/2 samples of latency to the host. Actual monitoring latency adds audio interface buffers, host scheduling and any other effects. For dry-run practice, use a small buffer if stable; for live recording, delay compensation cannot eliminate physical monitoring latency.
 
 ## Test
 
@@ -87,7 +94,7 @@ g++ -std=c++17 -O3 -Wall -Wextra -pedantic Tests/dsp_tests.cpp -o dsp_tests
 ./dsp_tests
 ```
 
-Tests/results-linux.txt records the actual standalone test run. Tests check exact delayed neutral reconstruction, frequency estimation across pitch shifts, harmonic-envelope changes on a synthetic vowel and preserved fundamental, finite output under rapid automation and NaN input, silence, combined pitch/formant movement, and neutral reconstruction at five sample rates. Tests/results-ubsan.txt records a separate GCC undefined-behavior-sanitized run.
+Tests/results-linux.txt records the actual standalone test run. Tests check exact delayed neutral reconstruction, frequency estimation across pitch shifts, harmonic-envelope changes on a synthetic vowel and preserved fundamental, finite output under rapid automation and NaN input, silence, combined pitch/formant movement, low-frequency downward transposition, whole-number transpose target rounding, and exact neutral impulse delay at five sample rates. Tests/results-ubsan.txt records a separate GCC undefined-behavior-sanitized run.
 
 ### Manual host validation checklist (not yet performed)
 
@@ -95,7 +102,7 @@ Tests/results-linux.txt records the actual standalone test run. Tests check exac
 - Test mono and stereo tracks and multiple buffer sizes (64, 128, 256, 512, 1024).
 - Compare neutral wet to time-aligned dry; verify Mix=0 and output gain.
 - Play recorded vocals, adjust pitch and formant independently, listen for glitches and level changes. Test automation ramps across zero.
-- Confirm plugin latency is 1024 samples at 48 kHz in Ableton; assess actual monitoring latency.
+- Confirm plugin latency is 512 samples at 48 kHz in Ableton; assess actual monitoring latency.
 - Save project, reopen and confirm parameter state. Check enable/disable and transport start/stop.
 - Check CPU at typical track counts; duplicate plugin instances.
 - Test stereo center and side signals; assess phase consistency. Optional: run an external VST3 validator (e.g. pluginval) before relying on the plugin.
@@ -107,8 +114,8 @@ Tests/results-linux.txt records the actual standalone test run. Tests check exac
 - Independent stereo engines can change stereo phase/spatial image; coherent stereo phase locking is future work. Start with mono vocals.
 - Rapid parameter changes, peak ownership changes and the transition into exact neutral may cause audible artifacts. Smoothed controls mitigate but do not guarantee click-free automation.
 - FFT processing is bursty every hop; worst-case CPU and real-time deadlines have not been benchmarked inside a DAW. No limiter is included; output may exceed 0 dBFS. Use reasonable gain and monitor volume.
-- No MIDI repitching, harmonizer, modulation, preset browser or quality modes in v0.1. The priority is a verifiable core.
-- The Windows VST3 has not been compiled in this Linux workspace (MSVC, JUCE and CMake unavailable). The JUCE API integration and scripts are source-reviewed, not validated with the target toolchain. Report build errors with the full compiler output.
+- No MIDI repitching, harmonizer, modulation, preset browser or quality modes in v0.2. The priority is a verifiable core.
+- The Windows VST3 is built through GitHub Actions rather than this Linux workspace. The DAW integration, automation and listening quality have not been tested on a real Ableton session.
 - Highest-priority improvement: build and validate in Ableton on Windows, then compare real vocal samples and refine phase locking, transient handling and formant corrections.
 
 ## Licensing

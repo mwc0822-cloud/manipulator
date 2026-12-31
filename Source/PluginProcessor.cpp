@@ -8,7 +8,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout FormShiftAudioProcessor::mak
             juce::ParameterID{id,1}, name, juce::NormalisableRange<float>{min,max,step}, initial,
             juce::AudioParameterFloatAttributes().withLabel(unit)));
     };
-    add("pitch","Pitch",-24,24,0.01f,0,"st");
+    layout.add(std::make_unique<juce::AudioParameterInt>(
+        juce::ParameterID{"pitch",1}, "Transpose", -24,24,0,
+        juce::AudioParameterIntAttributes().withLabel("st")));
     add("formant","Formant",-12,12,0.01f,0,"st");
     add("mix","Mix",0,100,0.1f,100,"%");
     add("output","Output",-24,12,0.1f,0,"dB");
@@ -35,7 +37,7 @@ void FormShiftAudioProcessor::prepareToPlay(double sr,int) {
     setLatencySamples(delayLength);
     pitch.reset(sr,0.035); formant.reset(sr,0.035);
     mix.reset(sr,0.015); gain.reset(sr,0.015); bypassMix.reset(sr,0.015);
-    pitch.setCurrentAndTargetValue(pPitch->load());
+    pitch.setCurrentAndTargetValue(formshift::transposeTarget(pPitch->load()));
     formant.setCurrentAndTargetValue(pFormant->load());
     mix.setCurrentAndTargetValue(pMix->load()*0.01f);
     gain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(pGain->load()));
@@ -54,7 +56,7 @@ void FormShiftAudioProcessor::process(juce::AudioBuffer<float>& b,bool bypass) {
     const int channels=std::min({2,getTotalNumInputChannels(),b.getNumChannels()});
     for(int c=channels;c<b.getNumChannels();++c) b.clear(c,0,b.getNumSamples());
     if(delayLength<=0) return;
-    pitch.setTargetValue(pPitch->load(std::memory_order_relaxed));
+    pitch.setTargetValue(formshift::transposeTarget(pPitch->load(std::memory_order_relaxed)));
     formant.setTargetValue(pFormant->load(std::memory_order_relaxed));
     mix.setTargetValue(pMix->load(std::memory_order_relaxed)*0.01f);
     gain.setTargetValue(juce::Decibels::decibelsToGain(pGain->load(std::memory_order_relaxed)));

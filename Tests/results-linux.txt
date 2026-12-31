@@ -1,34 +1,52 @@
-Latency: 1024 samples (21.3333 ms at 48 kHz)
+Latency: 512 samples (10.6667 ms at 48 kHz)
+PASS 48 kHz latency is 512 samples
+PASS transpose target is a whole semitone with safe bounds
 Neutral max error: 1.49012e-07
 PASS neutral reconstructs delayed input
-Pitch -24: peak 55.2 Hz (target 55), amplitude 0.132117
+Pitch -24: peak 55.2 Hz (target 55), amplitude 0.183331
 PASS pitch expected frequency
-Pitch -12: peak 109.9 Hz (target 110), amplitude 0.183993
+Pitch -12: peak 109.9 Hz (target 110), amplitude 0.185306
 PASS pitch expected frequency
-Pitch 7: peak 329.85 Hz (target 329.628), amplitude 0.179968
+Pitch 7: peak 329.85 Hz (target 329.628), amplitude 0.197895
 PASS pitch expected frequency
-Pitch 12: peak 440.1 Hz (target 440), amplitude 0.0581409
+Pitch 12: peak 440.1 Hz (target 440), amplitude 0.0686003
 PASS pitch expected frequency
-Pitch 24: peak 880.2 Hz (target 880), amplitude 0.044219
+Pitch 24: peak 880.2 Hz (target 880), amplitude 0.0627904
 PASS pitch expected frequency
-Formant -7: 550/1320 ratio 10.5583 fundamental 0.00346568
+Low note 82 Hz, -7 st: 54.6947 Hz (target 54.7284) amplitude 0.236559
+PASS low-frequency downward tracking
+Low note 110 Hz, -7 st: 73.5112 Hz (target 73.4162) amplitude 0.305941
+PASS low-frequency downward tracking
+Low note 165 Hz, -7 st: 110.017 Hz (target 110.124) amplitude 0.377906
+PASS low-frequency downward tracking
+Formant -7: 550/1320 ratio 11.1068 fundamental 0.00335535
 PASS formant retains fundamental
 PASS downward envelope emphasis
-Formant 0: 550/1320 ratio 3.87259 fundamental 0.00268277
+Formant 0: 550/1320 ratio 3.87259 fundamental 0.00268278
 PASS formant retains fundamental
-Formant 7: 550/1320 ratio 0.26917 fundamental 0.00239595
+Formant 7: 550/1320 ratio 0.273077 fundamental 0.00244221
 PASS formant retains fundamental
 PASS upward envelope emphasis
-Combined pitch +7/formant -7: fundamental 0.00609508, low/high 1.38864
+Combined pitch +7/formant -7: fundamental 0.00324412, low/high 1.70835
 PASS combined pitch/formant retains shifted fundamental
-Combined pitch +7/formant 7: fundamental 0.00286845, low/high 0.0392564
+Combined pitch +7/formant 7: fundamental 0.00160527, low/high 0.0454129
 PASS combined pitch/formant retains shifted fundamental
 PASS formant remains independent during pitch shift
 PASS automation and nonfinite input remain bounded
 PASS silence
 PASS sample rate neutral reconstruction
+PASS sample rate latency below 13 ms
+PASS neutral impulse confirms exact reported latency
 PASS sample rate neutral reconstruction
+PASS sample rate latency below 13 ms
+PASS neutral impulse confirms exact reported latency
 PASS sample rate neutral reconstruction
+PASS sample rate latency below 13 ms
+PASS neutral impulse confirms exact reported latency
 PASS sample rate neutral reconstruction
+PASS sample rate latency below 13 ms
+PASS neutral impulse confirms exact reported latency
 PASS sample rate neutral reconstruction
+PASS sample rate latency below 13 ms
+PASS neutral impulse confirms exact reported latency
 0 failures

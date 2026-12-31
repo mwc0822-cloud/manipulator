@@ -33,7 +33,7 @@ void FormShiftLook::drawRotarySlider(juce::Graphics& g,int x,int y,int w,int h,f
                cx+std::sin(a)*face*0.83f,cy-std::cos(a)*face*0.83f,3.f);
 }
 FormShiftEditor::FormShiftEditor(FormShiftAudioProcessor& p):AudioProcessorEditor(&p),processor(p) {
-    const char* names[]={"Pitch","Formant","Mix","Output"};
+    const char* names[]={"Transpose","Formant","Mix","Output"};
     const char* ids[]={"pitch","formant","mix","output"};
     const char* suffix[]={" st"," st"," %"," dB"};
     const double defaults[]={0,0,100,0};
@@ -47,12 +47,12 @@ FormShiftEditor::FormShiftEditor(FormShiftAudioProcessor& p):AudioProcessorEdito
         k.setDoubleClickReturnValue(true,defaults[i]);
         addAndMakeVisible(k);
         attachments[i]=std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(processor.parameters,ids[i],k);
-        k.setNumDecimalPlacesToDisplay(i<2?2:1);
+        k.setNumDecimalPlacesToDisplay(i==0?0:i==1?2:1);
         // Override attachment display formatting, while retaining its parameter conversion.
         const auto unit=juce::String(suffix[i]);
         k.textFromValueFunction=[i,unit](double value) {
             return (i<2 && value>0 ? juce::String("+") : juce::String())
-                 + juce::String(value,i<2?2:1) + unit;
+                 + juce::String(i==0?std::round(value):value,i==0?0:i==1?2:1) + unit;
         };
         k.valueFromTextFunction=[](const juce::String& value) { return value.getDoubleValue(); };
         k.setTextValueSuffix(unit);

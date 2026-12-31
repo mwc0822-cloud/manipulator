@@ -16,6 +16,12 @@ float amplitude(const std::vector<float>& x,float hz,double sr) {
 int main() {
     constexpr double sr=48000; PitchFormant d; d.prepare(sr);
     int n=d.latency(); std::cout<<"Latency: "<<n<<" samples ("<<1000*n/sr<<" ms at 48 kHz)\n";
+    check(n==512,"48 kHz latency is 512 samples");
+    check(transposeTarget(7.49f)==7 && transposeTarget(7.5f)==8 &&
+          transposeTarget(-7.5f)==-8 && transposeTarget(100)==24 &&
+          transposeTarget(-100)==-24 &&
+          transposeTarget(std::numeric_limits<float>::quiet_NaN())==0,
+          "transpose target is a whole semitone with safe bounds");
     std::vector<float> x(48000),y(x.size());
     for(int i=0;i<int(x.size());++i) x[i]=0.3f*tone(173,i,sr)+0.1f*tone(831,i,sr);
     float error=0;
@@ -29,6 +35,18 @@ int main() {
         for(float f=expected*0.94f;f<=expected*1.06f;f+=0.5f) {float b=amplitude(y,f,sr); if(b>best){best=b;hz=f;}}
         std::cout<<"Pitch "<<shift<<": peak "<<hz<<" Hz (target "<<expected<<"), amplitude "<<a<<"\n";
         check(std::abs(hz-expected)<std::max(2.f,expected*0.015f)&&a>0.005f,"pitch expected frequency");
+    }
+    // Former issue: a fictitious DC peak captured the first real harmonic on downward shifts.
+    for(float hz:{82.f,110.f,165.f}) {
+        d.reset();
+        for(int i=0;i<int(y.size());++i) y[i]=d.tick(0.3f*tone(hz,i,sr),-7,0);
+        float expected=hz*semitoneRatio(-7), a=amplitude(y,expected,sr);
+        float best=0,estimated=0;
+        for(float f=expected*0.94f;f<=expected*1.06f;f+=0.25f){
+            float b=amplitude(y,f,sr); if(b>best){best=b;estimated=f;}
+        }
+        std::cout<<"Low note "<<hz<<" Hz, -7 st: "<<estimated<<" Hz (target "<<expected<<") amplitude "<<a<<"\n";
+        check(std::abs(estimated-expected)<1.f && a>0.05f,"low-frequency downward tracking");
     }
     // Synthetic vowel with harmonic excitation and a broad resonance near 800 Hz.
     for(int i=0;i<int(x.size());++i) {
@@ -66,6 +84,13 @@ int main() {
         d.prepare(rate); float e=0; int delay=d.latency();
         for(int i=0;i<delay*5;++i){float v=d.tick(tone(440,i,rate),0,0); if(i>=delay) e=std::max(e,std::abs(v-tone(440,i-delay,rate)));}
         check(e<1e-5f,"sample rate neutral reconstruction");
+        check(double(delay)/rate<0.013 && double(delay)/rate>=0.009,"sample rate latency below 13 ms");
+        d.reset(); float impulseError=0;
+        for(int i=0;i<delay*4;++i) {
+            const float v=d.tick(i==0?1.f:0.f,0,0);
+            impulseError=std::max(impulseError,std::abs(v-(i==delay?1.f:0.f)));
+        }
+        check(impulseError<1e-5f,"neutral impulse confirms exact reported latency");
     }
     std::cout<<failures<<" failures\n"; return failures?1:0;
 }
