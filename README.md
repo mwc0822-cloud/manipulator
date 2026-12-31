@@ -1,0 +1,116 @@
+# FormShift · v0.1.0
+
+An original experimental pitch and formant audio effect for Windows x64 / Ableton Live (VST3). Built with JUCE and C++17. No original third-party plugin assets, source or proprietary DSP are included.
+
+**Status:** source release, not an installer or a compiled Windows binary. The portable DSP passed the included Linux/GCC tests; the JUCE wrapper, Windows build, plugin scanning, automation, project recall and GUI have not been run in Ableton. Treat v0.1 as a prototype, not a production-ready replacement for a commercial vocal processor.
+
+## Quick start (Windows)
+
+1. Install Visual Studio 2022 Community or Build Tools, with the **Desktop development with C++** workload, MSVC x64 tools, a Windows 10/11 SDK, and CMake. Install Git if it is not already present. CMake 3.22+ is required.
+2. Extract this ZIP into a writable folder (e.g. Documents). Open a Developer PowerShell for VS 2022 and change into the extracted FormShift folder.
+3. Run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+This process-scoped execution-policy override does not modify your system policy. Review a script before running it. The first configure downloads the tagged JUCE 8.0.8 source from GitHub; this requires network access. Alternatively point at a local JUCE checkout:
+
+```powershell
+.\build.ps1 -JuceSource "C:\dev\JUCE"
+```
+
+For a manual build:
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+Artifact expected at:
+
+```
+build\FormShift_artefacts\Release\VST3\FormShift.vst3
+```
+
+The path is a **bundle directory**. The build script checks that it exists. Keep the entire bundle intact.
+
+## Install in Ableton Live
+
+1. Close Ableton Live.
+2. Copy the entire FormShift.vst3 bundle into the standard VST3 directory, normally C:\Program Files\Common Files\VST3 (administrator permission may be required). Alternatively, run the optional install script from an elevated PowerShell once you have built and inspected the plugin.
+3. Open Ableton, go to Settings/Preferences > Plug-ins, enable the VST3 system folders setting and rescan. If using a custom VST3 path, enable and select that folder instead.
+4. Find FormShift in the VST3 effects browser and drag it onto an audio track. Try with recorded voice first; keep the monitor level conservative.
+
+The installer script refuses to overwrite an existing bundle. Close the DAW and move the previous bundle elsewhere before installing a new build.
+
+## Controls
+
+| Control | Range | Default |
+|---|---|---|
+| Pitch | -24 to +24 st, 0.01 st steps | 0 |
+| Formant | -12 to +12 st, 0.01 st steps | 0 |
+| Mix | 0 to 100%, latency-aligned linear blend | 100% |
+| Output | -24 to +12 dB | 0 |
+
+Drag the knobs, double-click to reset, or type values in the numeric boxes. Parameters have stable IDs and use JUCE's AudioProcessorValueTreeState for DAW automation and state serialization. The GUI also has input/output peak meters and a nominal DSP latency display.
+
+## DSP architecture
+
+The portable engine is dependency-free C++ in Source/DSP/PitchFormant.h. It runs a real STFT with a periodic Hann analysis and synthesis window, 75% overlap, and normalized overlap-add. Phase differences estimate instantaneous frequency. A phase-vocoder bin mapping transposes the fine structure; local spectral peak phase anchoring reduces some phase cancellation. A tapered real-cepstral lifter estimates the spectral envelope in log magnitude. The target envelope is sampled independently of musical pitch, and its correction is limited to +/-18 dB to avoid unstable null amplification. Nyquist-edge mapping is tapered. Zero-shift uses the original complex FFT bins for neutral reconstruction.
+
+The audio wrapper processes mono or stereo audio, with a separate DSP engine per channel. It preallocates buffers in prepareToPlay, sanitizes nonfinite input, and uses parameter smoothing (35 ms pitch/formant, 15 ms mix/output). Frame updates are hop-rate, not per-sample pitch/formant interpolation inside the FFT. Dry signal is delayed by the same N samples; bypass blends to aligned dry and audio continues to process. Linear mix avoids a neutral gain bump.
+
+| Sample rate | FFT / latency samples | Nominal algorithmic latency |
+|---|---:|---:|
+| 44.1 kHz | 1024 | 23.22 ms |
+| 48 kHz | 1024 | 21.33 ms |
+| 88.2 kHz | 2048 | 23.22 ms |
+| 96 kHz | 2048 | 21.33 ms |
+| 192 kHz | 4096 | 21.33 ms |
+
+The plugin reports N samples of latency to the host. Actual monitoring latency adds audio interface buffers, host scheduling and any other effects. For dry-run practice, use a small buffer if stable; for live recording, delay compensation cannot eliminate physical monitoring latency.
+
+## Test
+
+No JUCE or network connection is needed for the portable DSP tests. With CMake:
+
+```powershell
+.\build.ps1 -BuildDir build-tests -DSPOnly
+```
+
+Or on Linux with a C++17 compiler:
+
+```sh
+g++ -std=c++17 -O3 -Wall -Wextra -pedantic Tests/dsp_tests.cpp -o dsp_tests
+./dsp_tests
+```
+
+Tests/results-linux.txt records the actual standalone test run. Tests check exact delayed neutral reconstruction, frequency estimation across pitch shifts, harmonic-envelope changes on a synthetic vowel and preserved fundamental, finite output under rapid automation and NaN input, silence, combined pitch/formant movement, and neutral reconstruction at five sample rates. Tests/results-ubsan.txt records a separate GCC undefined-behavior-sanitized run.
+
+### Manual host validation checklist (not yet performed)
+
+- Release VST3 compiles and scans in Ableton; loads as an audio effect.
+- Test mono and stereo tracks and multiple buffer sizes (64, 128, 256, 512, 1024).
+- Compare neutral wet to time-aligned dry; verify Mix=0 and output gain.
+- Play recorded vocals, adjust pitch and formant independently, listen for glitches and level changes. Test automation ramps across zero.
+- Confirm plugin latency is 1024 samples at 48 kHz in Ableton; assess actual monitoring latency.
+- Save project, reopen and confirm parameter state. Check enable/disable and transport start/stop.
+- Check CPU at typical track counts; duplicate plugin instances.
+- Test stereo center and side signals; assess phase consistency. Optional: run an external VST3 validator (e.g. pluginval) before relying on the plugin.
+
+## Limitations / next work
+
+- A vocoder is not vocal-specific pitch-synchronous processing; transients, consonants, breath, vibrato and extreme transposition may sound smeared or robotic. Level can drop at extreme shifts due to envelope correction. Real voice quality has not been evaluated.
+- Cepstral envelope separation is approximate; moving formants without pitch on unvoiced sounds is not a physically exact vocal-tract model. Severe spectral shifts cannot reconstruct information above Nyquist.
+- Independent stereo engines can change stereo phase/spatial image; coherent stereo phase locking is future work. Start with mono vocals.
+- Rapid parameter changes, peak ownership changes and the transition into exact neutral may cause audible artifacts. Smoothed controls mitigate but do not guarantee click-free automation.
+- FFT processing is bursty every hop; worst-case CPU and real-time deadlines have not been benchmarked inside a DAW. No limiter is included; output may exceed 0 dBFS. Use reasonable gain and monitor volume.
+- No MIDI repitching, harmonizer, modulation, preset browser or quality modes in v0.1. The priority is a verifiable core.
+- The Windows VST3 has not been compiled in this Linux workspace (MSVC, JUCE and CMake unavailable). The JUCE API integration and scripts are source-reviewed, not validated with the target toolchain. Report build errors with the full compiler output.
+- Highest-priority improvement: build and validate in Ableton on Windows, then compare real vocal samples and refine phase locking, transient handling and formant corrections.
+
+## Licensing
+
+The original source in this project is offered under MIT (see LICENSE). JUCE is an external dependency with its own licensing terms; choose and comply with the appropriate JUCE license before distributing a plugin binary. The VST3 SDK is supplied by JUCE under its applicable license terms.
